@@ -2,18 +2,53 @@ import Foundation
 import CellUse
 
 enum GlideCommand {
+    /// One-shot local commands, English and Japanese:
+    /// scroll down/up/left/right, swipe ..., type X, 「下にスクロール」,
+    /// 「左にスワイプ」, 「Helloと入力」など。
     static func local(_ command: String) -> PhoneAction? {
         let raw = command.trimmingCharacters(in: .whitespacesAndNewlines)
         let words = raw.lowercased().trimmingCharacters(in: .punctuationCharacters)
+        let compact = words.replacingOccurrences(of: " ", with: "")
+        func vertical(_ down: Bool) -> PhoneAction {
+            let start = down ? 0.73 : 0.32
+            return .swipe(fromX: 0.5, fromY: start, toX: 0.5, toY: 1.05 - start, duration: 0.5)
+        }
+        func horizontal(_ left: Bool) -> PhoneAction {
+            left ? .swipe(fromX: 0.8, fromY: 0.5, toX: 0.2, toY: 0.5, duration: 0.4)
+                 : .swipe(fromX: 0.2, fromY: 0.5, toX: 0.8, toY: 0.5, duration: 0.4)
+        }
         switch words {
-        case "scroll down", "scroll up":
-            let start = words == "scroll down" ? 0.73 : 0.32
-            return .swipe(fromX: 0.5, fromY: start, toX: 0.5, toY: 1.05-start, duration: 0.5)
-        default:
-            guard raw.lowercased().hasPrefix("type ") else { return nil }
-            let action = PhoneAction.typeText(String(raw.dropFirst(5)))
+        case "scroll down": return vertical(true)
+        case "scroll up": return vertical(false)
+        case "scroll left", "swipe left": return horizontal(true)
+        case "scroll right", "swipe right": return horizontal(false)
+        default: break
+        }
+        // Japanese scroll / swipe phrases.
+        let scrollWords = ["スクロール", "スワイプ", "scroll", "swipe"]
+        if scrollWords.contains(where: { compact.contains($0) }) || compact.hasSuffix("へ") || compact.hasSuffix("に") {
+            if compact.contains("下") { return vertical(true) }
+            if compact.contains("上") { return vertical(false) }
+            if compact.contains("左") { return horizontal(true) }
+            if compact.contains("右") { return horizontal(false) }
+        }
+        // Typing: "type X", "Xと入力", "Xを入力", "入力：X", "入力してX" is
+        // ambiguous, so only the suffix / colon forms are accepted.
+        var typed: String?
+        if raw.lowercased().hasPrefix("type ") {
+            typed = String(raw.dropFirst(5))
+        } else if let range = raw.range(of: "と入力") ?? raw.range(of: "を入力") {
+            typed = String(raw[..<range.lowerBound])
+        } else if raw.hasPrefix("入力：") || raw.hasPrefix("入力:") {
+            typed = String(raw.dropFirst(3))
+        }
+        if let typed {
+            let text = typed.trimmingCharacters(in: .whitespacesAndNewlines
+                .union(CharacterSet(charactersIn: "「」『』\"'")))
+            let action = PhoneAction.typeText(text)
             return action.inputValidationError == nil ? action : nil
         }
+        return nil
     }
 }
 
@@ -197,28 +232,77 @@ import Vision
 
 struct LabelAgent: PhoneAgent {
     let target: String
+
+    /// "tap X", "Xをタップ", "Xを押して", "タップ：X" など。
     static func label(_ command: String) -> String? {
         let raw = command.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard raw.lowercased().hasPrefix("tap ") else { return nil }
-        let name = raw.dropFirst(4).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).lowercased()
-        return name.isEmpty ? nil : name
+        var name: String?
+        if raw.lowercased().hasPrefix("tap ") {
+            name = String(raw.dropFirst(4))
+        } else if raw.hasPrefix("タップ：") || raw.hasPrefix("タップ:") {
+            name = String(raw.dropFirst(4))
+        } else {
+            for suffix in ["をタップして", "をタップ", "を押して", "を押す", "をクリック"] {
+                if raw.hasSuffix(suffix) {
+                    name = String(raw.dropLast(suffix.count))
+                    break
+                }
+            }
+        }
+        guard let name else { return nil }
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines
+            .union(.punctuationCharacters)
+            .union(CharacterSet(charactersIn: "「」『』")))
+        return cleaned.isEmpty ? nil : cleaned
+    }
+
+    static func normalize(_ text: String) -> String {
+        text.lowercased()
+            .components(separatedBy: .whitespacesAndNewlines).joined()
+            .trimmingCharacters(in: .punctuationCharacters)
+    }
+
+    /// Score how well an OCR string matches the target: exact > contains >
+    /// small edit distance. Returns nil for no plausible match.
+    static func score(candidate: String, target: String) -> Int? {
+        let c = normalize(candidate), t = normalize(target)
+        guard !c.isEmpty, !t.isEmpty else { return nil }
+        if c == t { return 100 }
+        if c.contains(t) { return 80 - min(c.count - t.count, 20) }
+        if t.contains(c), c.count >= 2 { return 60 }
+        let distance = editDistance(c, t)
+        let allowed = max(1, t.count / 4)
+        return distance <= allowed ? 50 - distance * 5 : nil
+    }
+
+    static func editDistance(_ a: String, _ b: String) -> Int {
+        let a = Array(a), b = Array(b)
+        if a.isEmpty { return b.count }
+        if b.isEmpty { return a.count }
+        var previous = Array(0...b.count)
+        for i in 1...a.count {
+            var current = [i] + Array(repeating: 0, count: b.count)
+            for j in 1...b.count {
+                current[j] = min(previous[j] + 1, current[j - 1] + 1,
+                                 previous[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1))
+            }
+            previous = current
+        }
+        return previous[b.count]
     }
 
     func nextAction(for observation: PhoneObservation) async throws -> PhoneDecision {
         if observation.acceptedInputCount > 0 { return PhoneDecision(observation: observation, action: .finish) }
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = false
-        try VNImageRequestHandler(data: observation.screenshotPNG, options: [:]).perform([request])
+        let elements = ScreenOCR.elements(in: observation.screenshotPNG, limit: 120)
         try Task.checkCancellation()
-        let matches = (request.results ?? []).filter { item in
-            guard let candidate = item.topCandidates(1).first else { return false }
-            return candidate.confidence >= 0.75 && candidate.string.lowercased() == target
-        }
-        guard matches.count == 1, let box = matches.first?.boundingBox,
-              (0.06...0.94).contains(box.midY) else {
+        let best = elements
+            .compactMap { element in Self.score(candidate: element.text, target: target)
+                .map { (score: $0, element: element) } }
+            .max { $0.score < $1.score }
+        guard let best, (0.04...0.96).contains(best.element.y) else {
             return PhoneDecision(observation: observation, action: .finish)
         }
-        return PhoneDecision(observation: observation, action: .tap(x: box.midX, y: 1 - box.midY))
+        return PhoneDecision(observation: observation,
+                             action: .tap(x: best.element.x, y: best.element.y))
     }
 }

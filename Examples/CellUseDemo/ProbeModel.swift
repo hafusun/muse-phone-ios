@@ -151,21 +151,39 @@ final class ProbeModel {
         !selectedGate.attempted && !selectedGate.armed && sequenceGate.stage == .idle
     }
     var glideStatus = ""
-    func armTask(goal: String, settings: MuseAPISettings?) {
+    /// settings != nil: API agent. settings == nil: Local AI (on-device
+    /// Apple Intelligence) when available, with one-shot commands
+    /// (scroll / tap label / type) taking priority for exact phrasing and
+    /// as the fallback when the on-device model is unavailable.
+    func armTask(goal: String, settings: MuseAPISettings?, maxActions: Int = 20) {
         guard canArmControlDemo, let session else { return }
         let agent: any PhoneAgent
+        let provider: String
+        let limit: Int
         if let settings {
             agent = MuseAgent(settings: settings, goal: goal) { [weak self] message in
                 await self?.setGlideStatus(message)
             }
+            provider = "API:" + settings.model
+            limit = settings.maxActions
         } else if let name = LabelAgent.label(goal) {
             agent = LabelAgent(target: name)
+            provider = "Local"
+            limit = 1
         } else if let action = GlideCommand.local(goal) {
             agent = ScriptedPhoneAgent(actions: [action, .finish])
+            provider = "Local"
+            limit = 1
+        } else if LocalAIStatus.current.isAvailable {
+            agent = LocalAIAgent(goal: goal, maxActions: maxActions) { [weak self] message in
+                await self?.setGlideStatus(message)
+            }
+            provider = "LocalAI"
+            limit = maxActions
         } else { return }
         armRuntime(session: session, agent: agent,
-                   provider: settings.map { "API:" + $0.model } ?? "Local",
-                   demo: "Glide", maxActions: settings?.maxActions ?? 1)
+                   provider: provider,
+                   demo: "Glide", maxActions: limit)
         message = "Switch to your target app now. Return to Muse Phone to cancel."
         glideStatus = ""
     }

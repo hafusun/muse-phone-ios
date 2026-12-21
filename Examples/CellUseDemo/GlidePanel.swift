@@ -1,37 +1,44 @@
 import SwiftUI
 import CellUse
 
-/// Task entry panel: local one-shot commands, or the vision agent backed by
-/// the user's OpenAI-compatible API settings.
+/// Task entry panel: Local AI (on-device Apple Intelligence + OCR, no API
+/// key) or the vision agent backed by the user's OpenAI-compatible API.
 struct GlidePanel: View {
     let model: ProbeModel
-    @State private var vision = true
+    @State private var vision = false
     @State private var command = ""
     @State private var settings = MuseAPISettings.load()
     @State private var confirm = false
     @FocusState private var editing: Bool
 
+    private var localStatus: LocalAIStatus { LocalAIStatus.current }
+    private var isOneShot: Bool {
+        GlideCommand.local(command) != nil || LabelAgent.label(command) != nil
+    }
+    private var canStart: Bool {
+        guard model.canArmControlDemo,
+              !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return false }
+        return vision ? settings.isUsable : (isOneShot || localStatus.isAvailable)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Picker("Control mode", selection: $vision) {
-                Text("Local").tag(false)
+                Text("Local AI").tag(false)
                 Text("AI (API)").tag(true)
             }.pickerStyle(.segmented)
             Text("What should I do?").font(.title2.bold())
-            TextField("Type or dictate a command", text: $command, axis: .vertical)
+            TextField(vision ? "e.g. Open Settings and turn on Wi-Fi"
+                             : "e.g. 設定を開いてWi-Fiをオンにして",
+                      text: $command, axis: .vertical)
                 .lineLimit(1...4).focused($editing).textFieldStyle(.roundedBorder)
             if vision {
                 MuseSettingsFields(settings: $settings)
                 Text("Each step sends your command and a full screenshot to \(settings.baseURL). Up to \(settings.maxActions) actions. API charges may apply. Taps can miss; supervise the run.")
                     .font(.footnote).foregroundStyle(.secondary)
             } else {
-                HStack {
-                    ForEach(["Scroll down", "Tap General", "Type Hello"], id: \.self) { sample in
-                        Button(sample) { command = sample }.buttonStyle(.bordered).controlSize(.small)
-                    }
-                }
-                Text("Dictate Scroll up or down, Tap followed by a unique visible label, or Type followed by text. Type accepts up to 32 printable ASCII characters. Screen images stay on this phone in Local mode.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                localSection
             }
             Text("Prepare the target app first. After starting, switch to it within 4 seconds. Return here to stop.")
                 .font(.callout.bold())
@@ -47,27 +54,58 @@ struct GlidePanel: View {
                 } label: {
                     Label("Start task", systemImage: "play.fill").frame(maxWidth: .infinity)
                 }.buttonStyle(.borderedProminent).controlSize(.large)
-                .disabled(!model.canArmControlDemo || command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                          || (vision ? !settings.isUsable
-                                     : GlideCommand.local(command) == nil && LabelAgent.label(command) == nil))
+                .disabled(!canStart)
                 if !model.canArmControlDemo { Text("Return to phone setup to connect.").foregroundStyle(.secondary) }
                 if vision && !settings.isUsable {
-                    Text("Enter a base URL, model, and API key to enable AI mode.")
+                    Text("Enter a base URL, model, and API key to enable AI (API) mode.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
         }
         .font(.subheadline)
         .padding().background(.indigo.opacity(0.07), in: RoundedRectangle(cornerRadius: 22))
-        .confirmationDialog(vision ? "Send screenshots to your API provider and allow up to \(settings.maxActions) actions?"
-                                   : "Allow one action in the next app?",
-                            isPresented: $confirm, titleVisibility: .visible) {
+        .confirmationDialog(confirmTitle, isPresented: $confirm, titleVisibility: .visible) {
             Button("Start and switch apps") {
-                if vision { settings.save() }
-                model.armTask(goal: command, settings: vision ? settings : nil)
+                settings.save()
+                model.armTask(goal: command,
+                              settings: vision ? settings : nil,
+                              maxActions: settings.maxActions)
             }
         }
         .onAppear { settings = MuseAPISettings.load() }
+    }
+
+    private var confirmTitle: String {
+        if vision {
+            return "Send screenshots to your API provider and allow up to \(settings.maxActions) actions?"
+        }
+        return isOneShot
+            ? "Allow one action in the next app?"
+            : "Let Local AI operate the next app for up to \(settings.maxActions) actions? Everything stays on this iPhone."
+    }
+
+    @ViewBuilder
+    private var localSection: some View {
+        switch localStatus {
+        case .available:
+            Label("Apple Intelligence ready — runs fully on this iPhone, no API key.",
+                  systemImage: "checkmark.circle.fill")
+                .font(.footnote).foregroundStyle(.green)
+            Text("Describe the task in your own words. Local AI reads the screen text (OCR) and taps, scrolls, or types one step at a time, up to \(settings.maxActions) actions. Icon-only buttons without text are hard for it. Screenshots never leave the phone.")
+                .font(.footnote).foregroundStyle(.secondary)
+        case .unavailable(let reason):
+            Label(reason, systemImage: "exclamationmark.triangle.fill")
+                .font(.footnote).foregroundStyle(.orange)
+        }
+        Stepper("Max actions: \(settings.maxActions)",
+                value: $settings.maxActions, in: 1...100)
+        HStack {
+            ForEach(["下にスクロール", "一般をタップ", "Helloと入力"], id: \.self) { sample in
+                Button(sample) { command = sample }.buttonStyle(.bordered).controlSize(.small)
+            }
+        }
+        Text("One-shot commands also work: 下にスクロール / 左にスワイプ / 〜をタップ / 〜と入力 (ASCII, max 32 chars), or Scroll down / Tap General / Type Hello.")
+            .font(.footnote).foregroundStyle(.secondary)
     }
 }
 

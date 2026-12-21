@@ -32,8 +32,28 @@ actions, and one screenshot per step, and expects one JSON action back:
 `tap`, `swipe`, `type` (up to 32 printable ASCII characters into an already
 focused field), `scroll_down`, `scroll_up`, `wait`, or `finish`.
 
-A **Local** mode (scroll, tap a visible label, type text) needs no API key
-and keeps screenshots on the phone.
+## Local AI (no API key)
+
+**Local AI** mode needs no API key and nothing leaves the phone. It uses
+Apple's on-device Foundation Models (Apple Intelligence) as the brain and
+Vision OCR as the eyes: each step, the screenshot is OCR'd (Japanese +
+English) into a numbered list of text elements, the on-device model picks
+the next single action (tap an element, scroll, swipe, type, wait, or
+finish), and the loop repeats up to the max-actions limit.
+
+Requirements and limits:
+
+- An Apple Intelligence–capable iPhone with Apple Intelligence turned on
+  and the model downloaded. The app shows the exact reason when it is
+  unavailable, and one-shot commands still work then.
+- Because it reads text, icon-only buttons without labels are hard for it.
+  The **AI (API)** mode sees the actual screenshot and is better at those.
+- Typing is limited to printable ASCII (max 32 characters) into an already
+  focused field, same as API mode.
+- One-shot commands work in both languages without the model:
+  `下にスクロール`, `左にスワイプ`, `一般をタップ`, `Helloと入力`, or
+  `Scroll down`, `Tap General`, `Type Hello`. Label taps use fuzzy OCR
+  matching (exact, then partial, then near-miss).
 
 ## First session
 
@@ -48,7 +68,8 @@ and keeps screenshots on the phone.
    tunnel is up. For first-time pairing, tap **Start pairing**, wait for six
    digits, then open iPhone **Settings → Privacy & Security → Developer
    Mode**, select **Muse Phone**, and enter the code. Keep it private.
-3. **Save your API settings** (base URL, model, key, max actions).
+3. **Pick a mode.** Local AI needs no settings (just Apple Intelligence).
+   For AI (API), save your API settings (base URL, model, key, max actions).
 4. **Start a task.** Enter an instruction, confirm, and switch to the target
    app within 4 seconds. Return to Muse Phone to stop.
 
@@ -58,8 +79,9 @@ iPhone itself; while it is connected it replaces any other active VPN
 
 ## Privacy and safety
 
-- Screenshots and your instruction go **only** to the endpoint you configure.
-  API charges may apply there.
+- In Local AI mode, screenshots and instructions never leave the phone.
+  In AI (API) mode they go **only** to the endpoint you configure, and API
+  charges may apply there.
 - The agent is instructed to treat on-screen content as untrusted data and
   never to send messages, purchase, submit, delete, change permissions, or
   handle secrets. A delivered tap can still hit the wrong target — supervise
