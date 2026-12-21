@@ -73,8 +73,8 @@ Requirements:
   locally.
 
 ```sh
-git clone https://github.com/hafusun/muse-phone.git
-cd muse-phone
+git clone https://github.com/hafusun/muse-phone-ios.git
+cd muse-phone-ios
 cp Config/Local.xcconfig.example Config/Local.xcconfig
 # set PROBE_BUNDLE_ID and PROBE_TEAM in Config/Local.xcconfig
 bash Scripts/build-macos.sh
