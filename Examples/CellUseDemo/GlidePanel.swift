@@ -13,7 +13,7 @@ struct GlidePanel: View {
 
     private var localStatus: LocalAIStatus { LocalAIStatus.current }
     private var isOneShot: Bool {
-        GlideCommand.local(command) != nil || LabelAgent.label(command) != nil
+        GlideCommand.local(command) != nil || GlideCommand.positionTap(command) != nil || LabelAgent.label(command) != nil
     }
     private var canStart: Bool {
         guard model.canArmControlDemo,
@@ -91,7 +91,7 @@ struct GlidePanel: View {
             Label("Apple Intelligence ready — runs fully on this iPhone, no API key.",
                   systemImage: "checkmark.circle.fill")
                 .font(.footnote).foregroundStyle(.green)
-            Text("Describe the task in your own words. Local AI reads the screen text (OCR) and taps, scrolls, or types one step at a time, up to \(settings.maxActions) actions. Icon-only buttons without text are hard for it. Screenshots never leave the phone.")
+            Text("Describe the task in your own words. Local AI reads the screen text (OCR) and taps, scrolls, or types one step at a time, up to \(settings.maxActions) actions. Icon-only buttons are tapped by position (e.g. 右下のプラスボタンを押して). Screenshots never leave the phone.")
                 .font(.footnote).foregroundStyle(.secondary)
         case .unavailable(let reason):
             Label(reason, systemImage: "exclamationmark.triangle.fill")
@@ -104,7 +104,7 @@ struct GlidePanel: View {
                 Button(sample) { command = sample }.buttonStyle(.bordered).controlSize(.small)
             }
         }
-        Text("One-shot commands also work: 下にスクロール / 左にスワイプ / 〜をタップ / 〜と入力 (ASCII, max 32 chars), or Scroll down / Tap General / Type Hello.")
+        Text("One-shot commands also work: 下にスクロール / 左にスワイプ / 〜をタップ / 右下のプラスボタンを押して / 〜と入力 (ASCII, max 32 chars), or Scroll down / Tap General / Type Hello.")
             .font(.footnote).foregroundStyle(.secondary)
     }
 }

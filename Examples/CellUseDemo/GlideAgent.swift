@@ -50,6 +50,69 @@ enum GlideCommand {
         }
         return nil
     }
+
+    /// Deterministic position tap for icon-only buttons that OCR cannot
+    /// see, e.g. 「右下のプラスボタンを押して」 (the 𝕏 compose FAB),
+    /// 「右上のメニューをタップ」, "tap the plus button at the bottom
+    /// right". Returns nil for multi-step goals (those belong to the
+    /// agent loop) and for position + specific text label (OCR label
+    /// matching handles those better).
+    static func positionTap(_ command: String) -> PhoneAction? {
+        let raw = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = raw.lowercased()
+        // Multi-step phrasing: let the agent loop sequence it.
+        let sequenceMarkers = ["開いて", "してから", "その後", "それから", "次に",
+                               "then", "after that", " and tap", "して投稿", "して送信"]
+        if sequenceMarkers.contains(where: { lower.contains($0) }) { return nil }
+        let tapVerbs = ["押して", "押す", "タップ", "クリック", "tap", "press", "click", "push"]
+        let fabWords = ["プラス", "＋", "+", "投稿ボタン", "作成ボタン", "新規作成",
+                        "compose", "new post", "plus button"]
+        let isFAB = fabWords.contains(where: { lower.contains($0) })
+        guard tapVerbs.contains(where: { lower.contains($0) }) || isFAB else { return nil }
+
+        // Position word -> normalized point. The bottom-right FAB sits
+        // above the tab bar; tab-bar items are along y≈0.93.
+        let positions: [(words: [String], x: Double, y: Double)] = [
+            (["右下", "bottom right", "bottom-right", "lower right"], 0.88, 0.865),
+            (["左下", "bottom left", "bottom-left", "lower left"], 0.12, 0.865),
+            (["右上", "top right", "top-right", "upper right"], 0.92, 0.07),
+            (["左上", "top left", "top-left", "upper left"], 0.08, 0.07),
+            (["下中央", "中央下", "bottom center", "bottom centre"], 0.5, 0.93),
+            (["上中央", "中央上", "top center", "top centre"], 0.5, 0.07),
+            (["右中央", "中央右", "middle right", "center right"], 0.92, 0.5),
+            (["左中央", "中央左", "middle left", "center left"], 0.08, 0.5),
+            (["真ん中", "中央", "center", "centre", "middle"], 0.5, 0.5),
+        ]
+        var point: (x: Double, y: Double)?
+        for entry in positions where entry.words.contains(where: { lower.contains($0) }) {
+            point = (entry.x, entry.y)
+            break
+        }
+        if point == nil, isFAB {
+            // A plus / compose button with no stated position is almost
+            // always the bottom-right floating action button.
+            point = (0.88, 0.865)
+        }
+        guard let point else { return nil }
+
+        // If a specific text label remains after stripping position,
+        // verb and generic icon words, OCR label matching is better.
+        var rest = lower
+        let generic = ["右下", "左下", "右上", "左上", "下中央", "中央下", "上中央",
+                       "中央上", "右中央", "中央右", "左中央", "中央左", "真ん中", "中央",
+                       "bottom", "top", "left", "right", "center", "centre", "middle",
+                       "lower", "upper", "押して", "押す", "タップ", "クリック",
+                       "tap", "press", "click", "push", "プラス", "＋", "+",
+                       "投稿", "作成", "新規", "ボタン", "アイコン", "メニュー",
+                       "カメラ", "検索", "ホーム", "戻る", "閉じる", "追加",
+                       "button", "icon", "menu", "camera", "search", "home",
+                       "back", "close", "add", "compose", "new", "post", "plus",
+                       "the", "の", "を", "に", "へ", "は", "が", " ", "　",
+                       "。", ".", "!", "！"]
+        for word in generic { rest = rest.replacingOccurrences(of: word, with: "") }
+        guard rest.count <= 2 else { return nil }
+        return .tap(x: point.x, y: point.y)
+    }
 }
 
 

@@ -46,12 +46,21 @@ Requirements and limits:
 - An Apple Intelligence–capable iPhone with Apple Intelligence turned on
   and the model downloaded. The app shows the exact reason when it is
   unavailable, and one-shot commands still work then.
-- Because it reads text, icon-only buttons without labels are hard for it.
-  The **AI (API)** mode sees the actual screenshot and is better at those.
+- Icon-only buttons (no text) are handled by position: the model can
+  tap raw coordinates (`tap_point`) using common layouts — e.g. the
+  bottom-right floating compose (+) button at about x 88%, y 86% — and
+  rectangle detection adds `[icon/button candidate]` guesses to the
+  element list. Element positions are included in the prompt, and if a
+  step leaves the screen unchanged the model is told to nudge or change
+  approach instead of repeating the same tap. Position phrasing such as
+  `右下のプラスボタンを押して` or "tap the plus button at the bottom
+  right" runs deterministically without the model. The **AI (API)**
+  mode sees the actual screenshot and is still better at unusual icons.
 - Typing is limited to printable ASCII (max 32 characters) into an already
   focused field, same as API mode.
 - One-shot commands work in both languages without the model:
-  `下にスクロール`, `左にスワイプ`, `一般をタップ`, `Helloと入力`, or
+  `下にスクロール`, `左にスワイプ`, `一般をタップ`,
+  `右下のプラスボタンを押して`, `Helloと入力`, or
   `Scroll down`, `Tap General`, `Type Hello`. Label taps use fuzzy OCR
   matching (exact, then partial, then near-miss).
 

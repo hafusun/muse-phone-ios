@@ -166,6 +166,14 @@ final class ProbeModel {
             }
             provider = "API:" + settings.model
             limit = settings.maxActions
+        } else if let action = GlideCommand.positionTap(goal) {
+            // Icon-only buttons (e.g. the bottom-right + compose button)
+            // have no OCR text; tap the stated position directly. This
+            // must win over label matching, which would search for the
+            // literal words and find nothing.
+            agent = ScriptedPhoneAgent(actions: [action, .finish])
+            provider = "Local"
+            limit = 1
         } else if let name = LabelAgent.label(goal) {
             agent = LabelAgent(target: name)
             provider = "Local"
