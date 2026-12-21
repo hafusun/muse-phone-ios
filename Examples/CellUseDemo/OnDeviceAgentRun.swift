@@ -29,13 +29,25 @@ final class OnDeviceAgentRun {
     var active: Bool { runtime.active }
 
     init(runID: UUID, session: DeviceSession, agent: any PhoneAgent, providerName: String,
-         extended: Bool = false, demo: String = "calculator", onEnded: @escaping () -> Void) {
+         extended: Bool = false, demo: String = "calculator", maxActions: Int = 20,
+         onEnded: @escaping () -> Void) {
         var configuration = PhoneActionRunner.Configuration()
         if demo == "Glide" {
+            // Sized for API round trips: each step is a vision request.
+            // iOS may still suspend the app in the background before the
+            // run timeout; the action limit is the primary bound.
+            let actions = min(max(maxActions, 1), 100)
             configuration.initialDelay = 4
-            configuration.decisionTimeout = 10
-            configuration.maximumDecisionFrameAge = 10
-            configuration.maximumDecisions = 4
+            configuration.decisionTimeout = 75
+            configuration.deliveryTimeout = 15
+            configuration.frameTimeout = 30
+            configuration.maximumFrameAge = 5
+            configuration.maximumDecisionFrameAge = 75
+            configuration.maximumDecisions = actions + 2
+            configuration.maximumInputs = actions
+            configuration.maximumTaps = actions
+            configuration.runTimeout = 60 + Double(actions) * 60
+            configuration.afterTapDelay = 1.2
         }
         if extended { configuration.initialDelay = 60; configuration.runTimeout = 95 }
         self.demo = demo

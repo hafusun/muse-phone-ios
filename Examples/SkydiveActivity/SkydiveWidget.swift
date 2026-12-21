@@ -30,7 +30,7 @@ private struct Badge: View {
                 Badge(size:48,turns:context.state.turns)
                 VStack(alignment:.leading,spacing:3) {
                     HStack(spacing:6) {
-                        Text("Skydive").font(.headline)
+                        Text("Muse Phone").font(.headline)
                         if let note = context.state.feedbackNote, note.needsAlert {
                             Text(context.state.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         }
@@ -40,7 +40,7 @@ private struct Badge: View {
                     } else if let note = context.state.feedbackNote, note.needsAlert {
                         Text(verbatim:note.text).font(.subheadline).lineLimit(3).privacySensitive()
                     } else {
-                        Text(context.state.sharingActive ? "Sharing screen and microphone" : context.state.title)
+                        Text(context.state.sharingActive ? "Task running" : context.state.title)
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
@@ -52,7 +52,7 @@ private struct Badge: View {
                 DynamicIslandExpandedRegion(.leading) { Badge(size:40,turns:context.state.turns) }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(spacing:3) {
-                        Text("Skydive").font(.headline)
+                        Text("Muse Phone").font(.headline)
                         Text(context.state.title).font(.caption).foregroundStyle(.secondary)
                     }
                 }

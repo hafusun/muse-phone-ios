@@ -7,7 +7,7 @@ struct SkydiveEmblem: View {
     var compact = false
 
     var body: some View {
-        Image(compact ? "SkydiveIcon" : "SkydiveHero")
+        Image(compact ? "SkydiveIcon" : "SkydiveIcon")
             .resizable()
             .frame(width:size,height:size)
             .scaleEffect(compact ? 1.185 : 1.235)
@@ -17,6 +17,6 @@ struct SkydiveEmblem: View {
                     Circle().frame(width:size*0.49,height:size*0.49)
                 }.frame(width:size,height:size)
             }
-            .accessibilityLabel("Skydive")
+            .accessibilityLabel("Muse Phone")
     }
 }

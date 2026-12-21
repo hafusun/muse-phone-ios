@@ -17,8 +17,8 @@ import Observation
 }
 
 struct StartSkydiveIntent: AppIntent {
-    static let title: LocalizedStringResource = "Start Skydive"
-    static let description = IntentDescription("Open Skydive and start sharing your screen and microphone with OpenAI using your sharing preferences.")
+    static let title: LocalizedStringResource = "Start Muse Phone"
+    static let description = IntentDescription("Open Muse Phone to give your iPhone an instruction.")
     static var supportedModes: IntentModes { .foreground(.immediate) }
     static var authenticationPolicy: IntentAuthenticationPolicy { .requiresLocalDeviceAuthentication }
 
@@ -33,6 +33,6 @@ struct SkydiveShortcuts: AppShortcutsProvider {
         AppShortcut(intent: StartSkydiveIntent(), phrases: [
             "Start \(.applicationName)",
             "Start a session in \(.applicationName)"
-        ], shortTitle: "Start Skydive", systemImageName: "waveform")
+        ], shortTitle: "Start Muse Phone", systemImageName: "waveform")
     }
 }

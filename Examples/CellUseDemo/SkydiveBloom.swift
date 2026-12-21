@@ -42,7 +42,7 @@ private struct GlassView: UIViewRepresentable {
         view.depthStencilPixelFormat = .depth32Float
         view.preferredFramesPerSecond = 30
         view.isPaused = true
-        guard let device = view.device, let image = UIImage(named:"SkydiveHero")?.cgImage else {
+        guard let device = view.device, let image = UIImage(named:"SkydiveIcon")?.cgImage else {
             Task { @MainActor in fallback = true }
             return view
         }
