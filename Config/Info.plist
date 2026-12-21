@@ -7,8 +7,8 @@
   <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
   <key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>0.1.1</string>
+  <key>CFBundleVersion</key><string>2</string>
   <key>UIBackgroundModes</key><array><string>audio</string><string>processing</string></array>
   <key>BGTaskSchedulerPermittedIdentifiers</key><array><string>$(PRODUCT_BUNDLE_IDENTIFIER).probe.*</string></array>
   <key>NSMicrophoneUsageDescription</key><string>Muse Phone only uses the microphone if you dictate an instruction.</string>
@@ -18,8 +18,11 @@
     <string>_remotepairing._tcp</string>
     <string>_remotepairing-manual-pairing._tcp</string>
   </array>
-  <key>NSSupportsLiveActivities</key><true/>
-  <key>NSSupportsLiveActivitiesFrequentUpdates</key><true/>
+  <key>CFBundleURLTypes</key><array><dict>
+    <key>CFBundleURLName</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <key>CFBundleURLSchemes</key><array><string>musephone</string></array>
+  </dict></array>
+  <key>LSApplicationQueriesSchemes</key><array><string>localdevvpn</string></array>
   <key>UILaunchScreen</key><dict/>
   <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
   <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>

@@ -37,17 +37,24 @@ and keeps screenshots on the phone.
 
 ## First session
 
-1. **Set up phone control.** Keep Wi-Fi on and the phone upright. Allow Local
-   Network access and the local VPN configuration. For first-time pairing,
-   tap **Start pairing**, wait for six digits, then open iPhone
-   **Settings → Privacy & Security → Developer Mode**, select **Muse Phone**,
-   and enter the code. Keep it private.
-2. **Save your API settings** (base URL, model, key, max actions).
-3. **Start a task.** Enter an instruction, confirm, and switch to the target
+1. **Connect LocalDevVPN first.** Muse Phone does not create its own VPN
+   configuration (so it also runs inside LiveContainer, where app extensions
+   cannot). Install the **LocalDevVPN** app, connect it, and keep Wi-Fi on —
+   mobile data alone may not work. The phone's developer services are then
+   reachable through the loopback tunnel at `10.7.0.1`.
+2. **Set up phone control.** Keep the phone upright and allow Local Network
+   access. If LocalDevVPN is not connected yet, setup offers a button that
+   opens it (`localdevvpn://enable`) and continues automatically once the
+   tunnel is up. For first-time pairing, tap **Start pairing**, wait for six
+   digits, then open iPhone **Settings → Privacy & Security → Developer
+   Mode**, select **Muse Phone**, and enter the code. Keep it private.
+3. **Save your API settings** (base URL, model, key, max actions).
+4. **Start a task.** Enter an instruction, confirm, and switch to the target
    app within 4 seconds. Return to Muse Phone to stop.
 
-The embedded tunnel routes phone-control traffic back to the iPhone itself;
-activating it can disconnect another VPN (including Tailscale).
+LocalDevVPN's loopback tunnel routes phone-control traffic back to the
+iPhone itself; while it is connected it replaces any other active VPN
+(including Tailscale). Disconnect it when you are done.
 
 ## Privacy and safety
 
@@ -66,9 +73,10 @@ Requirements:
 
 - A physical iPhone running **iOS 27** with **Developer Mode** enabled,
   prepared once with Xcode on a Mac.
-- An Apple development team that supports the **Network Extensions**
-  capability (packet-tunnel provider). The app and its tunnel extension must
-  be signed with your team; the CI build is **unsigned**.
+- The **LocalDevVPN** app installed and connected on the iPhone.
+- Signing with your own team, or sideloading via LiveContainer — the app has
+  no packet-tunnel or Live Activity extension and needs no Network
+  Extensions entitlement. The CI build is **unsigned**.
 - Xcode 27, Git, Python 3, XcodeGen, ripgrep, and Rust (rustup) to build
   locally.
 

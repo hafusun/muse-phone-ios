@@ -2,7 +2,6 @@ import DeviceHubMedia
 import SwiftUI
 import DeviceHubClient
 import DeviceHubCore
-import NetworkExtension
 import UIKit
 
 struct PhoneSetup: View {
@@ -17,10 +16,10 @@ struct PhoneSetup: View {
     @State private var tools = false
 
     enum Stage {
-        case welcome, starting, pair, pairing, choose, finding, ready, failed
+        case welcome, needVPN, starting, pair, pairing, choose, finding, ready, failed
         var progress: Int {
             switch self {
-            case .welcome, .starting: 1
+            case .welcome, .needVPN, .starting: 1
             case .pair, .pairing: 2
             default: 3
             }
@@ -31,6 +30,7 @@ struct PhoneSetup: View {
     private var title: String {
         switch stage {
         case .welcome: returning ? "Reconnect your iPhone" : "Give Muse Phone control"
+        case .needVPN: "Connect LocalDevVPN"
         case .starting: "Setting up Muse Phone"
         case .pair: "Pair this iPhone"
         case .pairing: model.pairingCode != nil ? "Your pairing code" : "Preparing your code"
@@ -43,6 +43,7 @@ struct PhoneSetup: View {
     private var detail: String {
         switch stage {
         case .welcome: return returning ? "Muse Phone will use your saved pairing. Keep your iPhone unlocked and Wi-Fi on." : "Muse Phone needs a local connection to see your screen and tap for you. Screenshots go only to the API endpoint you configure."
+        case .needVPN: return "Muse Phone reaches this iPhone through the LocalDevVPN app. Connect it, then come back here — setup continues automatically."
         case .starting: return "Allow the requests from iOS. You may need to enter your iPhone passcode."
         case .pair: return "You’ll make a quick visit to Settings. Read the steps first so you know where to go."
         case .pairing:
@@ -55,7 +56,7 @@ struct PhoneSetup: View {
     }
     private var symbol: String {
         switch stage {
-        case .welcome, .starting: "lock.shield.fill"
+        case .welcome, .needVPN, .starting: "lock.shield.fill"
         case .pair, .pairing: "gearshape.fill"
         case .ready: "checkmark"
         case .failed: "arrow.clockwise"
@@ -85,7 +86,7 @@ struct PhoneSetup: View {
                 instructions
             }.padding(.horizontal,24).padding(.vertical,20).frame(maxWidth:.infinity)
         }
-        .background(LinearGradient(colors:[Color(red:0.9,green:0.95,blue:1),.white],startPoint:.top,endPoint:.bottom).ignoresSafeArea())
+        .background(LinearGradient(colors:[Color.blue.opacity(0.12),Color(.systemBackground)],startPoint:.top,endPoint:.bottom).ignoresSafeArea())
         .safeAreaInset(edge:.bottom) {
             if !busy && stage != .choose {
                 VStack(spacing:12) { buttons }.frame(maxWidth:.infinity)
@@ -100,13 +101,13 @@ struct PhoneSetup: View {
                     dismiss()
                 }
             }
-            if !busy && (model.hasSession || !model.devices.isEmpty || model.localConnection.status == .connected) {
+            if !busy && (model.hasSession || !model.devices.isEmpty) {
                 ToolbarItem(placement:.primaryAction) {
                     Menu {
                         if model.hasSession || model.agentRun != nil {
                             Button("Other controls",systemImage:"slider.horizontal.3") { tools = true }
                         }
-                        if model.hasSession || model.localConnection.status == .connected {
+                        if model.hasSession {
                             Button("Disconnect",systemImage:"power",role:.destructive) { disconnect() }
                         }
                         if !model.devices.isEmpty {
@@ -119,7 +120,7 @@ struct PhoneSetup: View {
         .interactiveDismissDisabled(busy)
         .onAppear {
             if model.phoneReady { stage = .ready }
-            else if model.localConnection.status == .connected && model.initialized && !model.hasSession {
+            else if model.initialized && !model.hasSession {
                 if model.devices.isEmpty { stage = .pair }
                 else if model.devices.count > 1 || (UserDefaults.standard.string(forKey:"glide.lastPhone").map { saved in
                     !model.devices.contains { $0.id.rawValue == saved }
@@ -144,7 +145,13 @@ struct PhoneSetup: View {
         case .welcome, .starting:
             VStack(spacing:18) {
                 item("network","Local network","Tap Allow so Muse Phone can find this iPhone.")
-                item("shield","VPN configuration","Tap Allow to connect Muse Phone to this phone. This can replace another active VPN. Your regular internet traffic stays outside Muse Phone.")
+                item("shield","LocalDevVPN","Muse Phone connects through the LocalDevVPN app instead of creating its own VPN. Keep Wi-Fi on; mobile data alone may not work.")
+            }.card()
+        case .needVPN:
+            VStack(spacing:18) {
+                item("1.circle.fill","Open LocalDevVPN","Tap the button below, or open the LocalDevVPN app yourself.")
+                item("2.circle.fill","Connect it","Turn its VPN on. If iOS asks to add a VPN configuration, tap Allow.")
+                item("3.circle.fill","Come back here","Setup continues on its own once the tunnel is up.")
             }.card()
         case .pair, .pairing:
             if let code = model.pairingCode, stage == .pairing {
@@ -194,6 +201,10 @@ struct PhoneSetup: View {
     @ViewBuilder private var buttons: some View {
         switch stage {
         case .welcome: primary(returning ? "Reconnect" : "Continue") { begin() }
+        case .needVPN:
+            primary("Open LocalDevVPN") { openLocalDevVPN() }
+            Button("It’s connected — continue anyway") { proceed() }
+                .buttonStyle(.bordered)
         case .pair: primary("Start pairing") { pair() }
         case .ready: primary("Done") { dismiss() }
         case .failed:
@@ -212,23 +223,45 @@ struct PhoneSetup: View {
 
     private func disconnect() {
         work?.cancel()
-        model.localConnection.disconnect()
         stage = .welcome
         work = Task { await model.stop() }
     }
 
     private func begin(forcePair:Bool = false) {
-        stage = .starting
         openSettings = false
         retryPair = false
+        guard LocalDevVPN.isActive else {
+            stage = .needVPN
+            pollForVPN(forcePair:forcePair)
+            return
+        }
+        proceed(forcePair:forcePair)
+    }
+
+    private func pollForVPN(forcePair:Bool) {
+        work?.cancel()
+        work = Task {
+            while !Task.isCancelled && stage == .needVPN {
+                if LocalDevVPN.isActive { proceed(forcePair:forcePair); return }
+                do { try await Task.sleep(for:.milliseconds(700)) } catch { return }
+            }
+        }
+    }
+
+    private func openLocalDevVPN() {
+        work = Task {
+            if await !LocalDevVPN.openEnable() {
+                fail("Couldn’t open LocalDevVPN. Install it, connect it manually, then come back and try again.")
+            } else {
+                pollForVPN(forcePair:false)
+            }
+        }
+    }
+
+    private func proceed(forcePair:Bool = false) {
+        stage = .starting
         work = Task {
             if model.hasSession || model.agentRun != nil || model.initialized { await model.stop() }
-            guard !Task.isCancelled else { return }
-            do { try await model.localConnection.connect(displayName:"Muse Phone") }
-            catch {
-                if !Task.isCancelled { fail("Allow Muse Phone to add a VPN configuration. If another VPN is active, pause it first.") }
-                return
-            }
             guard !Task.isCancelled else { return }
             await model.prepare()
             guard !Task.isCancelled else { return }
@@ -305,7 +338,7 @@ struct PhoneSetup: View {
 
 private extension View {
     func card() -> some View {
-        padding(20).frame(maxWidth:.infinity).background(.white,in:RoundedRectangle(cornerRadius:24))
+        padding(20).frame(maxWidth:.infinity).background(Color(.secondarySystemBackground),in:RoundedRectangle(cornerRadius:24))
             .shadow(color:.blue.opacity(0.07),radius:16,y:6)
     }
 }

@@ -1,7 +1,6 @@
 import Foundation
 import DeviceHubCore
 import DeviceHubMedia
-import NetworkExtension
 
 enum GlideReconnectError: Error {
     case tunnel, unavailable, choose, pairing, network, portrait, busy
@@ -27,8 +26,7 @@ enum GlideReconnectError: Error {
         // Stop already closed the transport. Keep the idle paired client.
         if hasSession || connecting || discoveryActive { await stop() }
         try Task.checkCancellation()
-        do { try await localConnection.connect(displayName:"Muse Phone") }
-        catch { try Task.checkCancellation(); throw GlideReconnectError.tunnel }
+        guard LocalDevVPN.isActive else { throw GlideReconnectError.tunnel }
         try Task.checkCancellation()
         await prepare()
         try Task.checkCancellation()
